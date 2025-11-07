@@ -3,8 +3,8 @@ import VisionKit
 
 struct ScannerView: UIViewControllerRepresentable {
     //  呼び出し側が実態を持っている
-    //  読み取った文字を上位に伝達する
-    @Binding var recognizedText: String
+    //  読み取った文字ブロック情報を上位に伝達する
+    @Binding var sccanedblocks: [ScanedBlock]
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
         //  テキスト用の正確なスキャナーの生成
@@ -13,7 +13,7 @@ struct ScannerView: UIViewControllerRepresentable {
             qualityLevel: .fast,  // 読み取り精度(accurate:正確)
             recognizesMultipleItems: true,  // 複数読み取るか
             isHighFrameRateTrackingEnabled: true,  //  頑張って追いかけるか
-            isHighlightingEnabled: true  //  システムハイライトを使用
+            isHighlightingEnabled: false  //  システムハイライトを使わない
         )
 
         //  スキャナーのイベント通知のハンドリング
@@ -22,6 +22,8 @@ struct ScannerView: UIViewControllerRepresentable {
 
         //
         try? scanner.startScanning()
+
+        context.coordinator.scanner = scanner
 
         return scanner
     }
@@ -32,6 +34,7 @@ struct ScannerView: UIViewControllerRepresentable {
 
     final class Coordinator: NSObject, DataScannerViewControllerDelegate {
         let parent: ScannerView
+        weak var scanner: DataScannerViewController?
 
         init(parent: ScannerView) { self.parent = parent }
 
@@ -41,7 +44,7 @@ struct ScannerView: UIViewControllerRepresentable {
             allItems: [RecognizedItem]
         ) {
 
-            updateText(from: allItems)
+            rebuildBlocks(from: allItems)
         }
 
         func dataScanner(
@@ -49,7 +52,7 @@ struct ScannerView: UIViewControllerRepresentable {
             didUpdate updatedItems: [RecognizedItem],
             allItems: [RecognizedItem]
         ) {
-            updateText(from: allItems)
+            rebuildBlocks(from: allItems)
         }
 
         func dataScanner(
@@ -57,7 +60,36 @@ struct ScannerView: UIViewControllerRepresentable {
             didRemove removedItems: [RecognizedItem],
             allItems: [RecognizedItem]
         ) {
-            updateText(from: allItems)
+            rebuildBlocks(from: allItems)
+        }
+
+        private func rebuildBlocks(from items: [RecognizedItem]) {
+
+            let blocks: [ScanedBlock] = items.compactMap { item in
+
+                //  itemのタイプがテキスト以外の場合は捨てる
+                guard case .text(let t) = item else { return nil }
+
+                //  RecognizedItem.Boundsは4隅の点を持っている
+                let b = t.bounds
+
+                //  幅と高さを計算
+                let width = abs(b.topRight.x - b.topLeft.x)
+                let height = abs(b.bottomLeft.y - b.topLeft.y)
+
+                let rect = CGRect(
+                    x: b.topLeft.x,
+                    y: b.topLeft.y,
+                    width: width,
+                    height: height
+                )
+
+                return ScanedBlock(text: t.transcript, rect: rect)
+            }
+
+            DispatchQueue.main.async {
+                self.parent.sccanedblocks = blocks
+            }
         }
 
         private func updateText(from items: [RecognizedItem]) {
@@ -74,8 +106,7 @@ struct ScannerView: UIViewControllerRepresentable {
                         fatalError()
                     }
                 }
-                //
-                self.parent.recognizedText = "認識"
+
             }
         }
     }
