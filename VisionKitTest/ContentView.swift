@@ -1,9 +1,7 @@
 import SwiftUI
 import VisionKit
 
-// MARK: - メイン画面
 struct ContentView: View {
-    //  読み取った文字のブロックごとの情報を格納
     @State private var sccanedblocks: [ScanedBlock] = []
 
     var body: some View {
@@ -11,42 +9,50 @@ struct ContentView: View {
             if DataScannerViewController.isSupported,
                 DataScannerViewController.isAvailable
             {
-                ZStack(alignment: .top) {
-                    //  文字列認識カメラView
+
+                ZStack {
+                    // ① カメラビュー（後ろ）
                     ScannerView(sccanedblocks: $sccanedblocks)
                         .ignoresSafeArea()
 
-                    //  自前の薄四角形をオーバーレイ
+                    // ② 四角とテキストを重ねる
                     GeometryReader { _ in
-                        ForEach(sccanedblocks) { block in
+                        ForEach($sccanedblocks) { $block in
                             ZStack {
-                                //  枠線と背景を描画
                                 RoundedRectangle(cornerRadius: 6)
-                                    //  白い枠線
-                                    .stroke(Color.white.opacity(0.9), lineWidth: 2)
-                                    //  背景を半透明の黒で塗る
+                                    .stroke(block.isSelected ? .blue : .white, lineWidth: 2)
                                     .background(
                                         RoundedRectangle(cornerRadius: 6)
                                             .fill(Color.black.opacity(0.4))
                                     )
 
-                                //  認識したテキストを描画
                                 Text(block.text)
                                     .foregroundColor(.white)
-                                    .font(.system(size: 20, weight: .semibold))  // 初期フォントサイズ（大きめでOK）
-                                    .minimumScaleFactor(0.3)  // 小さくても 30% まで縮む
-                                    .lineLimit(nil)  // 行制限なし
+                                    .font(.system(size: 20, weight: .semibold))
+                                    .minimumScaleFactor(0.3)
                                     .multilineTextAlignment(.center)
                                     .padding(6)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
                             .frame(width: block.rect.width, height: block.rect.height)
                             .position(x: block.rect.midX, y: block.rect.midY)
                         }
                     }
                     .ignoresSafeArea()
-                    //.allowsHitTesting(true)  // タップできるように
+                    .allowsHitTesting(false)  // ← GeometryReader にはタップを通さない
+
+                    // ③ 透明のタップ検出レイヤーを前面に置く
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .ignoresSafeArea()
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onEnded { value in
+                                    handleTap(at: value.location)
+                                }
+                        )
+                        .ignoresSafeArea()
                 }
+
             } else {
                 VStack(spacing: 8) {
                     Text("このデバイスではライブスキャンを利用できません。")
@@ -54,6 +60,17 @@ struct ContentView: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding()
+            }
+        }
+    }
+
+    // タップ位置からブロックを探してトグル
+    private func handleTap(at point: CGPoint) {
+        for i in sccanedblocks.indices {
+            if sccanedblocks[i].rect.contains(point) {
+                sccanedblocks[i].isSelected.toggle()
+                print("Tapped: \(sccanedblocks[i].text)")
+                break
             }
         }
     }
